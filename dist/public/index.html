@@ -58,6 +58,9 @@
         background: #d9ae4f;
         color: #103b2c;
       }
+      .intro-splash__image {
+        display: none !important;
+      }
       @media (max-width: 900px) {
         .homepage-floating-actions,
         .floating-whatsapp {
@@ -72,7 +75,7 @@
         }
         .mobile-action-bar > a,
         .mobile-action-bar > button {
-          grid-column: auto !important;
+          grid-row: 1 !important;
           display: flex !important;
           width: 100%;
           min-width: 0;
@@ -91,12 +94,12 @@
           color: #174d35 !important;
         }
         .mobile-action-bar a[href*="wa.me"] {
-          grid-column: 2 !important;
+          grid-column: 3 !important;
           background: #168a55 !important;
           color: #fff !important;
         }
         .mobile-action-bar button:nth-child(2) {
-          grid-column: 3 !important;
+          grid-column: 2 !important;
         }
         .mobile-action-bar a[href*="wa.me"] span {
           display: block !important;
@@ -535,25 +538,39 @@
               let activeImage = image;
               let nextImage = transitionImage;
               let hasRendered = false;
+              let renderSequence = 0;
               const render = () => {
                 const item = files[current];
                 if (!item) return;
+                const sequence = ++renderSequence;
                 if (!hasRendered) {
                   activeImage.src = item.url;
                   activeImage.alt = item.name;
                   activeImage.setAttribute("aria-hidden", "false");
                   hasRendered = true;
                 } else {
+                  let transitionStarted = false;
+                  const beginTransition = () => {
+                    if (sequence !== renderSequence || transitionStarted) return;
+                    transitionStarted = true;
+                    const mobileViewport = window.matchMedia("(max-width: 900px)").matches;
+                    const transition = reduceMotion ? "none" : `opacity ${mobileViewport ? ".25s" : "1.5s"} ease-in-out`;
+                    nextImage.style.transition = transition;
+                    activeImage.style.transition = transition;
+                    nextImage.alt = item.name;
+                    nextImage.setAttribute("aria-hidden", "false");
+                    nextImage.style.opacity = "0";
+                    void nextImage.offsetWidth;
+                    nextImage.style.opacity = "1";
+                    activeImage.style.opacity = "0";
+                    activeImage.alt = "";
+                    activeImage.setAttribute("aria-hidden", "true");
+                    [activeImage, nextImage] = [nextImage, activeImage];
+                  };
+                  nextImage.onload = beginTransition;
+                  nextImage.onerror = () => console.error("Unable to load clinic gallery image:", item.url);
                   nextImage.src = item.url;
-                  nextImage.alt = item.name;
-                  nextImage.setAttribute("aria-hidden", "false");
-                  nextImage.style.opacity = "0";
-                  void nextImage.offsetWidth;
-                  nextImage.style.opacity = "1";
-                  activeImage.style.opacity = "0";
-                  activeImage.alt = "";
-                  activeImage.setAttribute("aria-hidden", "true");
-                  [activeImage, nextImage] = [nextImage, activeImage];
+                  if (nextImage.complete && nextImage.naturalWidth > 0) beginTransition();
                 }
                 slideCopy.querySelector(".gallery-slide-number").textContent = String(current + 1).padStart(2, "0");
                 slideCopy.querySelector(".gallery-slide-title").textContent = item.title;
@@ -816,12 +833,20 @@
             }
           }
           let active = 0;
-          window.setInterval(() => {
+          const advanceSlide = () => {
             slides[active].classList.remove("is-active");
             active = (active + 1) % slides.length;
             slides[active].classList.add("is-active");
             wrap.style.backgroundImage = `url("${images[active]}")`;
-          }, 3000);
+          };
+          const mobileViewport = window.matchMedia("(max-width: 900px)");
+          let slideTimer;
+          const updateSlideInterval = () => {
+            window.clearInterval(slideTimer);
+            slideTimer = window.setInterval(advanceSlide, mobileViewport.matches ? 2000 : 3000);
+          };
+          updateSlideInterval();
+          mobileViewport.addEventListener("change", updateSlideInterval);
         };
         setupHero();
       })();
